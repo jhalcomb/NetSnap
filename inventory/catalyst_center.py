@@ -52,6 +52,7 @@ class CatalystCenterInventory(InventoryBase):
     def get_devices(
         self,
         page_size=500,
+        include_interfaces=False,
     ):
         families = [
             "Routers",
@@ -107,6 +108,8 @@ class CatalystCenterInventory(InventoryBase):
 
 
         self.enrich_sites(device_objects)
+        if include_interfaces:
+            self.enrich_interfaces(device_objects)
         return device_objects
 
     def enrich_sites(self, devices):
@@ -153,4 +156,18 @@ class CatalystCenterInventory(InventoryBase):
             self.warnings.append(f'Site hierarchy unavailable: {type(e).__name__}')
         if not any(d.building for d in devices): self.warnings.append('No building assignments retrieved; check controller API compatibility and permissions.')
         for d in devices:
-            if self.warnings: d.inventory_warnings = self.warnings
+            if self.warnings: d.inventory_warnings = list(self.warnings)
+
+    def enrich_interfaces(self, devices):
+        # Per-device Intent API; the SDK method has no pagination arguments.
+        # Keep only documented interface fields; numeric speed is retained raw.
+        fields=('portName','mediaType','speed','pid','status','adminStatus','portType','interfaceType')
+        for d in devices:
+            if not d.inventory_id: continue
+            try:
+                rows=self.dnac.devices.get_interface_info_by_id(device_id=d.inventory_id).get('response',[])
+                if not isinstance(rows,list): raise ValueError('Unexpected interface response')
+                d.interface_inventory=[{k:r.get(k) for k in fields if r.get(k) is not None} for r in rows if r.get('portName')]
+                if not d.interface_inventory: d.inventory_warnings.append('No named interfaces returned by Catalyst Center')
+            except Exception as exc:
+                d.inventory_warnings=list(d.inventory_warnings)+['Interface API unavailable: '+type(exc).__name__]

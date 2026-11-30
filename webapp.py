@@ -51,7 +51,7 @@ def inventory(source, profiles, verify):
     cred=profiles[source['api']]; url=https_url(source['url'])
     if kind=='dna':
         from inventory.catalyst_center import CatalystCenterInventory
-        return CatalystCenterInventory(url,cred.username,cred.password,verify=verify).get_devices()
+        return CatalystCenterInventory(url,cred.username,cred.password,verify=verify).get_devices(include_interfaces=source.get("dna_interfaces",False))
     if kind=='solarwinds':
         from inventory.solarwinds import SolarWindsInventory
         return SolarWindsInventory(urlparse(url).hostname,cred.username,cred.password,verify=verify).get_devices()
@@ -69,7 +69,7 @@ def assign(d, source, data, profiles):
 def discover(data,profiles):
     devices={}; warnings=[]
     for source in data['sources']:
-        for d in inventory(source,profiles,data.get('verify',True)):
+        for d in inventory(dict(source, dna_interfaces=data.get('dna_interfaces',False)),profiles,data.get('verify',True)):
             if not d.ip: warnings.append(f'{d.hostname}: missing management address'); continue
             try: d.ip=str(ipaddress.ip_address(d.ip))
             except ValueError: warnings.append(f'{d.hostname}: management address is not an IP; supply CSV IP'); continue
@@ -79,7 +79,7 @@ def discover(data,profiles):
                 old=devices[d.ip]
                 if old.credential_profile!=d.credential_profile: raise ValueError(f'Conflicting credentials for duplicate IP {d.ip}; correct mappings.')
                 
-                for field in ('inventory_id','site_path','building','area','floor','architecture_role','role_source','serial'):
+                for field in ('inventory_id','site_path','building','area','floor','architecture_role','role_source','serial','interface_inventory'):
                     if not getattr(old,field): setattr(old,field,getattr(d,field))
                 warnings.append(f'{d.ip}: duplicate inventory entry; missing metadata enriched'); continue
             devices[d.ip]=d
@@ -114,7 +114,7 @@ def device_test():
 def start():
     try:
         data=request.json; p=parse_profiles(data); mode=data['mode']
-        if mode not in ('standard','l2','l3','full','metadata'): raise ValueError('Invalid collection mode.')
+        if mode not in ('standard','l2','l3','full','metadata','media'): raise ValueError('Invalid collection mode.')
         if not data.get('sources'): raise ValueError('Select at least one source.')
         jid=uuid.uuid4().hex
         with LOCK:

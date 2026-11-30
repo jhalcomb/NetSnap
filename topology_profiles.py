@@ -13,12 +13,14 @@ L3 = {'cisco_ios':['show vrf','show ip route','show ip arp','show ip ospf neighb
 def commands_for(info, mode):
     base=load_profile(info.command_profile, info.role)
     if mode=='standard': return base
+    if mode=='media':
+        return {'cisco_ios':['show inventory','show interfaces','show interfaces status','show interfaces transceiver','show interfaces transceiver detail'], 'cisco_nexus':['show inventory','show interface','show interface status','show interface transceiver details'], 'cisco_asa':['show interface','show inventory'], 'cisco_ftd':['show network'], 'paloalto_panos':['show interface all'], 'cisco_iosxr':['show interfaces','show inventory']}.get(info.command_profile, ['show version'])
     if mode not in ('l2','l3','full'): raise ValueError('Invalid collection profile')
     extra=[]
     if mode in ('l2','full'):
         extra+=L2.get(info.command_profile,[])
         if info.command_profile=='cisco_ios' and info.role=='switch':
-            extra+=['show interfaces status','show interfaces trunk','show etherchannel summary','show vlan brief','show spanning-tree summary','show spanning-tree root','show switch','show stackwise-virtual','show interfaces transceiver detail']
+            extra+=['show interfaces status','show interfaces trunk','show etherchannel summary','show vlan brief','show spanning-tree summary','show spanning-tree root','show switch','show stackwise-virtual','show interfaces transceiver detail','show interfaces transceiver']
         if info.role=='wlc': extra+=['show redundancy','show etherchannel summary']
     if mode in ('l3','full'): extra+=L3.get(info.command_profile,[])
     return list(dict.fromkeys(base+extra))

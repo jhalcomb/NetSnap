@@ -34,6 +34,8 @@ class Device:
     architecture_role: str | None = None
     role_source: str | None = None
     credential_profile: str | None = None
+    interface_inventory: list[dict] = field(default_factory=list)
+    inventory_warnings: list[str] = field(default_factory=list)
     collection_status: str = "pending"
     command_results: list[CommandResult] = field(
         default_factory=list

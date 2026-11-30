@@ -47,4 +47,4 @@ def run_collection(devices, credentials, mode, strict, path, progress):
             else: failed.append(dict(row,error=result))
             progress(len(ok)+len(failed)+len(skipped),len(devices))
     create_toc(path,ok,failed,skipped,len(devices),len(devices))
-    write_snapshot(path/'snapshot.zip',devices,{'successful':ok,'failed':failed,'skipped':skipped})
+    write_snapshot(path/'snapshot.zip',devices,{'successful':ok,'failed':failed,'skipped':skipped,'warnings':list(dict.fromkeys(w for d in devices for w in d.inventory_warnings)), 'media_collection': [{'ip':d.ip,'interface_api_records':len(d.interface_inventory),'commands':[{'command':c.command,'status':c.status,'error':c.error} for c in d.command_results if 'interface' in c.command or 'inventory' in c.command]} for d in devices]}, kind='media' if mode=='media' else 'full')
