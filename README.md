@@ -279,3 +279,6 @@ Use **Layer 2 discovery** for a fresh NetMapper topology. **Interface and media 
 
 ### v0.3.1 diagnostic patch
 The SSH test now runs `show version` through the same collection helper. Defaults: one SSH worker, 30-second connection/auth/banner timeouts, 120-second command timeout. Review processed versus successful/partial/failed/skipped counts and the first 20 failure messages; complete failure details are in collection_report.json. HTML reports are also available as reports.zip. Test one CSV device before increasing concurrency. No live SSH validation was performed for this patch.
+
+### v0.3.2 maintenance
+SSH host-key verification is unchecked by default in the GUI; enable it for trusted hosts to prevent credential interception. Status polling retries transient errors with capped backoff, and reloading the workspace reconnects to the latest job in the same session while the server remains running. Reports remain in SCRIPT_OUTPUTS after a server restart. No changes to collection profiles.

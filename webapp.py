@@ -107,7 +107,7 @@ def source_test():
 @app.post('/api/test-device')
 def device_test():
     try:
-        data=request.json; p=parse_profiles(data); d=Device('test',str(ipaddress.ip_address(data['ip'])),data['platform'],os_type=data.get('os_type')); result=test_device(d,p[data['profile']],data.get('strict',True),*timeouts(data)); return jsonify(ok=d.collection_status=='success',message=f'{d.ip} | {d.netmiko_driver} | {d.collection_status}: '+('SSH and show version successful' if d.collection_status=='success' else result))
+        data=request.json; p=parse_profiles(data); d=Device('test',str(ipaddress.ip_address(data['ip'])),data['platform'],os_type=data.get('os_type')); result=test_device(d,p[data['profile']],data.get('strict',False),*timeouts(data)); return jsonify(ok=d.collection_status=='success',message=f'{d.ip} | {d.netmiko_driver} | {d.collection_status}: '+('SSH and show version successful' if d.collection_status=='success' else result))
     except Exception as e: return jsonify(ok=False,message=type(e).__name__),400
 
 def timeouts(data):
@@ -132,7 +132,7 @@ def start():
                     from snapshot import write_snapshot
                     path=ROOT/jid; path.mkdir(parents=True,exist_ok=False)
                     write_snapshot(path/'snapshot.zip',devices,{'warnings':warnings},kind='metadata',profile=mode); j.update(done=len(devices),metadata=True)
-                else: j.update(run_collection(devices,p,mode,data.get('strict',True),ROOT/jid,progress,max(1,min(20,int(data.get('workers',1)))),*timeouts(data)))
+                else: j.update(run_collection(devices,p,mode,data.get('strict',False),ROOT/jid,progress,max(1,min(20,int(data.get('workers',1)))),*timeouts(data)))
                 if mode!='metadata' and not (j.get('successful',0) or j.get('partial',0)):
                     j['warnings'].append('No successful SSH collection. Snapshot is not a usable physical topology.')
                 j['state']='complete'
@@ -147,7 +147,18 @@ def owned(jid):
     return j
 
 @app.get('/api/jobs/<jid>')
-def status(jid): return jsonify({k:v for k,v in owned(jid).items() if k!='owner'})
+def status(jid):
+    # Copy the live dictionary before iterating: worker updates it concurrently.
+    state=owned(jid).copy()
+    state.pop('owner',None)
+    return jsonify(state)
+
+@app.get('/api/jobs/latest')
+def latest_job():
+    owner=session.get('token')
+    with LOCK:
+        ids=[jid for jid,j in JOBS.items() if owner and j['owner']==owner]
+    return jsonify(id=ids[-1] if ids else None)
 
 @app.get('/reports/<jid>/<path:name>')
 def report(jid,name):
