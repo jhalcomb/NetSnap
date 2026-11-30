@@ -323,14 +323,14 @@ def collect_device_outputs(
         STOP_EVENT.set()
 
         executor.shutdown(
-            wait=False,
+            wait=True,
             cancel_futures=True,
         )
 
     finally:
 
         executor.shutdown(
-            wait=False,
+            wait=True,
             cancel_futures=True,
         )
 
@@ -367,6 +367,8 @@ def collect_device_outputs(
             f"{output_path.resolve()}"
         )
 
+    from snapshot import write_snapshot
+    write_snapshot(output_path / "snapshot.zip", devices, {"successful":successful, "failed":failed, "skipped":skipped})
     return {
         "successful": successful,
         "failed": failed,

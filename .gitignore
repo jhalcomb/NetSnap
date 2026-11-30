@@ -1,0 +1,50 @@
+# NetSnap generated reports and customer network data
+/SCRIPT_OUTPUTS/
+/instance/
+/local_inventory/
+*.zip
+*.log
+
+# Credentials and local configuration
+.env
+.env.*
+!.env.example
+!.env.sample
+credentials.json
+credentials.yaml
+credentials.yml
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Python virtual environments and bytecode
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Tests, coverage and tooling caches
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.nox/
+
+# Python packaging
+build/
+dist/
+*.egg-info/
+.eggs/
+
+# IDE and operating system files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.swp

@@ -29,6 +29,7 @@ FIREPOWER_DEFAULT_OS: str | None = "ftd"
 
 
 NETMIKO_DRIVERS = {
+    "panos": "paloalto_panos",
     "ios": "cisco_ios",
     "iosxe": "cisco_ios",
     "nxos": "cisco_nxos",
@@ -38,6 +39,7 @@ NETMIKO_DRIVERS = {
 }
 
 COMMAND_PROFILES = {
+    "panos": "paloalto_panos",
     "ios": "cisco_ios",
     "iosxe": "cisco_ios",
     "nxos": "cisco_nexus",
@@ -53,6 +55,8 @@ def _normalize(value: str | None) -> str:
 
 def _os_from_software(value: str | None) -> str | None:
     text = _normalize(value)
+    if re.search(r"\b(?:pan os|panos|palo alto)\b", text):
+        return "panos"
     if re.search(r"\b(?:firepower threat defense|ftd|threat defense)\b", text):
         return "ftd"
     if re.search(r"\b(?:adaptive security appliance|asa)\b", text):
@@ -107,6 +111,10 @@ def _detect_os(device: Device) -> str | None:
 
     model = _normalize(device.platform)
 
+    if re.search(r"\b(?:palo alto|pa \d{3,4}|vm series)\b", model):
+        return "panos"
+    if re.search(r"\b(?:c9800|9800)\b", model):
+        return "iosxe"
     # ASA chassis names can be resolved without a reported software image.
     if re.search(r"\b(?:cisco )?asa\b|\basa\s*55\d{2}", model):
         return "asa"
@@ -149,9 +157,11 @@ def _detect_role(device: Device, os_family: str) -> str:
     Do not guess 'switch' merely because a device uses IOS XE: IOS XE runs
     on routers too. Both roles are intentionally allowed to be unknown.
     """
-    if os_family in ("asa", "ftd"):
+    if os_family in ("asa", "ftd", "panos"):
         return "firewall"
 
+    if re.search(r"\b(?:c9800|9800|wireless controller)\b", _normalize(device.platform)+" "+_normalize(device.role)):
+        return "wlc"
     inventory_role = _normalize(device.role)
     is_router = bool(re.search(r"\brouters?\b", inventory_role))
     is_switch = bool(re.search(r"\bswitch(?:es)?\b", inventory_role))

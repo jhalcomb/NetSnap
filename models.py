@@ -4,6 +4,9 @@ from dataclasses import dataclass, field
 class CommandResult:
     command: str
     output: str
+    status: str = "success"
+    collected_at: str | None = None
+    error: str | None = None
 
 
 @dataclass
@@ -23,6 +26,8 @@ class Device:
     detected_role: str | None = None
     netmiko_driver: str | None = None
 
+    credential_profile: str | None = None
+    collection_status: str = "pending"
     command_results: list[CommandResult] = field(
         default_factory=list
     )

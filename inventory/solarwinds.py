@@ -11,11 +11,13 @@ class SolarWindsInventory(InventoryBase):
         hostname,
         username,
         password,
+        verify=False,
     ):
         self.swis = SwisClient(
             hostname,
             username,
             password,
+            verify=verify,
         )
 
 
@@ -47,7 +49,7 @@ class SolarWindsInventory(InventoryBase):
             N.NodeID,
             N.ObjectSubType
         FROM Orion.Nodes N
-        WHERE N.Vendor LIKE '%Cisco%'
+        WHERE N.Vendor LIKE '%Cisco%' OR N.Vendor LIKE '%Palo Alto%'
         """
 
         rows = self.swis.query(

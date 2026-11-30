@@ -56,6 +56,7 @@ class CatalystCenterInventory(InventoryBase):
         families = [
             "Routers",
             "Switches and Hubs",
+            "Wireless Controller",
         ]
 
         device_objects = []

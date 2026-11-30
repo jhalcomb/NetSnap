@@ -1,0 +1,5 @@
+commands:
+  - show system info
+  - show interface all
+  - show high-availability state
+  - show lldp neighbors all
