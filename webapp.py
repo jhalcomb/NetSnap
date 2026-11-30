@@ -107,8 +107,11 @@ def source_test():
 @app.post('/api/test-device')
 def device_test():
     try:
-        data=request.json; p=parse_profiles(data); d=Device('test',str(ipaddress.ip_address(data['ip'])),data['platform'],os_type=data.get('os_type')); test_device(d,p[data['profile']],data.get('strict',True)); return jsonify(ok=True,message='SSH login successful (not a command authorization test).')
+        data=request.json; p=parse_profiles(data); d=Device('test',str(ipaddress.ip_address(data['ip'])),data['platform'],os_type=data.get('os_type')); result=test_device(d,p[data['profile']],data.get('strict',True),*timeouts(data)); return jsonify(ok=d.collection_status=='success',message=f'{d.ip} | {d.netmiko_driver} | {d.collection_status}: '+('SSH and show version successful' if d.collection_status=='success' else result))
     except Exception as e: return jsonify(ok=False,message=type(e).__name__),400
+
+def timeouts(data):
+    return (max(5,min(120,int(data.get('timeout',30)))),max(10,min(600,int(data.get('read_timeout',120)))))
 
 @app.post('/api/collect')
 def start():
@@ -124,12 +127,14 @@ def start():
             j=JOBS[jid]
             try:
                 devices,warnings=discover(data,p); j.update(state='collecting',total=len(devices),warnings=warnings)
-                def progress(done,total): j.update(done=done,total=total)
+                def progress(done,total,successful,partial,failed,skipped): j.update(done=done,total=total,successful=successful,partial=partial,failed=failed,skipped=skipped)
                 if mode=='metadata':
                     from snapshot import write_snapshot
                     path=ROOT/jid; path.mkdir(parents=True,exist_ok=False)
-                    write_snapshot(path/'snapshot.zip',devices,{'warnings':warnings},kind='metadata'); j.update(done=len(devices),metadata=True)
-                else: run_collection(devices,p,mode,data.get('strict',True),ROOT/jid,progress)
+                    write_snapshot(path/'snapshot.zip',devices,{'warnings':warnings},kind='metadata',profile=mode); j.update(done=len(devices),metadata=True)
+                else: j.update(run_collection(devices,p,mode,data.get('strict',True),ROOT/jid,progress,max(1,min(20,int(data.get('workers',1)))),*timeouts(data)))
+                if mode!='metadata' and not (j.get('successful',0) or j.get('partial',0)):
+                    j['warnings'].append('No successful SSH collection. Snapshot is not a usable physical topology.')
                 j['state']='complete'
             except Exception as e: j.update(state='failed',error=str(e) if type(e) is ValueError else type(e).__name__)
             finally: p.clear(); data.clear()

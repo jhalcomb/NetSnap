@@ -1,0 +1,22 @@
+import tempfile, unittest, zipfile, json
+from pathlib import Path
+from unittest.mock import patch, MagicMock
+from models import Device, Credentials
+from gui_collect import collect_one, run_collection, test_device as probe
+class Diagnostics(unittest.TestCase):
+ def device(self): return Device('SW','192.0.2.1','C9300',os_type='iosxe',role='switch',credential_profile='network')
+ def test_failure_report(self):
+  with tempfile.TemporaryDirectory() as tmp, patch('gui_collect.connect',side_effect=TimeoutError('banner timeout privatepassword')):
+   d=self.device(); path=Path(tmp)/'job'; progress=[]
+   r=run_collection([d],{'network':Credentials('netuser','privatepassword')},'l2',True,path,lambda *a:progress.append(a))
+   self.assertEqual(progress[-1],(1,1,0,0,1,0)); self.assertIn('session initialization',r['failure_details'][0]['error']); self.assertNotIn('privatepassword',str(r))
+   with zipfile.ZipFile(path/'reports.zip') as z: self.assertIn('index.html',z.namelist()); self.assertEqual(len(z.namelist()),2)
+   with zipfile.ZipFile(path/'snapshot.zip') as z: self.assertEqual(json.loads(z.read('manifest.json'))['profile'],'l2')
+ def test_probe_runs_command(self):
+  with patch('gui_collect.connect') as c:
+   conn=c.return_value.__enter__.return_value; conn.send_command.return_value='Cisco IOS XE'
+   d=self.device(); self.assertEqual(probe(d,Credentials('u','p'),True,30,120),'success'); conn.send_command.assert_called_once_with('show version',read_timeout=120)
+ def test_all_commands_failed(self):
+  with patch('gui_collect.connect') as c:
+   c.return_value.__enter__.return_value.send_command.side_effect=TimeoutError('prompt timeout')
+   d=self.device(); self.assertIn('No successful commands',collect_one(d,Credentials('user','password'),'l2',True)); self.assertEqual(d.collection_status,'failed')

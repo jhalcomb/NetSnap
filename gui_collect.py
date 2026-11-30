@@ -1,6 +1,8 @@
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 import re
+import zipfile
+import time
 from models import CommandResult
 from platform_detection import detect_platform, DeviceSkipped
 from topology_profiles import commands_for
@@ -9,42 +11,62 @@ from snapshot import write_snapshot
 
 BAD=re.compile(r'%\s*(?:Invalid input|Incomplete command|Ambiguous command|Authorization failed|Unrecognized command)|^\s*(?:Invalid syntax|Unknown command|Permission denied)',re.I|re.M)
 
-def connect(device, creds, strict=True):
+def connect(device, creds, strict=True, timeout=30):
     from netmiko import ConnectHandler
     info=detect_platform(device)
-    return ConnectHandler(device_type=info.netmiko_type,host=device.ip,username=creds.username,password=creds.password,ssh_strict=strict,system_host_keys=True,fast_cli=False,conn_timeout=10,auth_timeout=10,banner_timeout=10)
+    return ConnectHandler(device_type=info.netmiko_type,host=device.ip,username=creds.username,password=creds.password,ssh_strict=strict,system_host_keys=True,fast_cli=False,conn_timeout=timeout,auth_timeout=timeout,banner_timeout=timeout)
 
-def test_device(device, creds, strict=True):
-    with connect(device,creds,strict): pass
+def error_detail(exc, creds):
+    message = str(exc)
+    for secret in (creds.password, creds.username):
+        if secret: message = message.replace(secret, '[redacted]')
+    return (type(exc).__name__ + ': ' + message)[:1500]
 
-def collect_one(d, creds, mode, strict):
+def test_device(device, creds, strict=True, timeout=30, read_timeout=120):
+    return collect_one(device, creds, 'probe', strict, timeout, read_timeout)
+
+def collect_one(d, creds, mode, strict, timeout=30, read_timeout=120):
+    stage='platform detection'; started=time.monotonic()
     try:
         info=detect_platform(d); d.detected_os=info.os_family; d.detected_role=info.role; d.netmiko_driver=info.netmiko_type
-        with connect(d,creds,strict) as conn:
-            for cmd in commands_for(info,mode):
+        stage='SSH connection/session initialization'
+        with connect(d,creds,strict,timeout) as conn:
+            stage='command collection'
+            cmds=['show version'] if mode=='probe' else commands_for(info,mode)
+            for cmd in cmds:
                 now=datetime.now(timezone.utc).isoformat()
                 try:
-                    out=conn.send_command(cmd,read_timeout=60)
+                    out=conn.send_command(cmd,read_timeout=read_timeout)
                     d.command_results.append(CommandResult(cmd,out,'error' if BAD.search(out) else 'success',now))
                 except Exception as e:
-                    d.command_results.append(CommandResult(cmd,'','error',now,type(e).__name__))
-        d.collection_status='partial' if any(c.status!='success' for c in d.command_results) else 'success'
-    except DeviceSkipped: d.collection_status='skipped'
-    except Exception as e: d.collection_status='failed'; return type(e).__name__
+                    d.command_results.append(CommandResult(cmd,'','error',now,error_detail(e,creds)))
+            stage='SSH disconnect'
+        d.collection_status=('success' if all(c.status=='success' for c in d.command_results) and d.command_results else 'partial' if any(c.status=='success' for c in d.command_results) else 'failed')
+        if d.collection_status=='failed': return 'No successful commands: '+ '; '.join(c.command+': '+(c.error or 'CLI rejected command') for c in d.command_results)[:1500]
+    except DeviceSkipped as e: d.collection_status='skipped'; return str(e)
+    except Exception as e:
+        d.collection_status='partial' if any(c.status=='success' for c in d.command_results) else 'failed'
+        return f'{stage} after {time.monotonic()-started:.1f}s: {error_detail(e,creds)}'
     return d.collection_status
 
-def run_collection(devices, credentials, mode, strict, path, progress):
+def run_collection(devices, credentials, mode, strict, path, progress, workers=1, timeout=30, read_timeout=120):
     path.mkdir(parents=True,exist_ok=False)
-    ok=[]; failed=[]; skipped=[]
-    with ThreadPoolExecutor(max_workers=5) as pool:
-        futures={pool.submit(collect_one,d,credentials[d.credential_profile],mode,strict):d for d in devices}
+    ok=[]; failed=[]; skipped=[]; partial=[]
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        futures={pool.submit(collect_one,d,credentials[d.credential_profile],mode,strict,timeout,read_timeout):d for d in devices}
         for f in as_completed(futures):
             d=futures[f]; result=f.result()
-            row={'hostname':d.hostname,'ip':d.ip,'platform':d.platform}
+            row={'hostname':d.hostname,'ip':d.ip,'platform':d.platform,'driver':d.netmiko_driver,'status':d.collection_status}
             if d.collection_status in ('success','partial'):
                 row['filename']=create_device_html(d,path); ok.append(row)
+                if d.collection_status=='partial': partial.append(row)
+            elif d.collection_status=='failed':
+                row['filename']=create_device_html(d,path); failed.append(dict(row,error=result))
             elif d.collection_status=='skipped': skipped.append(dict(row,reason='Unsupported or excluded platform'))
             else: failed.append(dict(row,error=result))
-            progress(len(ok)+len(failed)+len(skipped),len(devices))
+            progress(len(ok)+len(failed)+len(skipped),len(devices),len(ok)-len(partial),len(partial),len(failed),len(skipped))
     create_toc(path,ok,failed,skipped,len(devices),len(devices))
-    write_snapshot(path/'snapshot.zip',devices,{'successful':ok,'failed':failed,'skipped':skipped,'warnings':list(dict.fromkeys(w for d in devices for w in d.inventory_warnings)), 'media_collection': [{'ip':d.ip,'interface_api_records':len(d.interface_inventory),'commands':[{'command':c.command,'status':c.status,'error':c.error} for c in d.command_results if 'interface' in c.command or 'inventory' in c.command]} for d in devices]}, kind='media' if mode=='media' else 'full')
+    write_snapshot(path/'snapshot.zip',devices,{'successful':[r for r in ok if r['status']=='success'],'partial':partial,'failed':failed,'skipped':skipped,'warnings':list(dict.fromkeys(w for d in devices for w in d.inventory_warnings)), 'media_collection': [{'ip':d.ip,'interface_api_records':len(d.interface_inventory),'commands':[{'command':c.command,'status':c.status,'error':c.error} for c in d.command_results if 'interface' in c.command or 'inventory' in c.command]} for d in devices]}, kind='media' if mode=='media' else 'full', profile=mode)
+    with zipfile.ZipFile(path/'reports.zip','w',zipfile.ZIP_DEFLATED) as z:
+        for f in sorted(path.glob('*.html')): z.write(f,f.name)
+    return {'failure_details':failed[:20]}
