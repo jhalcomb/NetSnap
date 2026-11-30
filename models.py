@@ -26,6 +26,13 @@ class Device:
     detected_role: str | None = None
     netmiko_driver: str | None = None
 
+    inventory_id: str | None = None
+    site_path: str | None = None
+    building: str | None = None
+    area: str | None = None
+    floor: str | None = None
+    architecture_role: str | None = None
+    role_source: str | None = None
     credential_profile: str | None = None
     collection_status: str = "pending"
     command_results: list[CommandResult] = field(

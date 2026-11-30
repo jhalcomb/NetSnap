@@ -47,7 +47,7 @@ def inventory(source, profiles, verify):
     if kind in ('csv','manual'):
         reader=csv.DictReader(io.StringIO(source.get('csv','').lstrip('\ufeff')))
         if not {'hostname','ip','platform'} <= set(reader.fieldnames or []): raise ValueError('CSV requires hostname,ip,platform columns.')
-        return [Device((r.get('hostname') or '').strip(),(r.get('ip') or '').strip(),(r.get('platform') or '').strip(),os_type=r.get('os_type') or None,role=r.get('role') or None,source=kind,credential_profile=r.get('credential_profile') or None) for r in reader if any(r.values())]
+        return [Device((r.get('hostname') or '').strip(),(r.get('ip') or '').strip(),(r.get('platform') or '').strip(),os_type=r.get('os_type') or None,role=r.get('role') or None,architecture_role=r.get('architecture_role') or r.get('role') or None,building=r.get('building') or r.get('location') or None,area=r.get('area') or None,floor=r.get('floor') or None,source=kind,credential_profile=r.get('credential_profile') or None) for r in reader if any(r.values())]
     cred=profiles[source['api']]; url=https_url(source['url'])
     if kind=='dna':
         from inventory.catalyst_center import CatalystCenterInventory
@@ -73,14 +73,18 @@ def discover(data,profiles):
             if not d.ip: warnings.append(f'{d.hostname}: missing management address'); continue
             try: d.ip=str(ipaddress.ip_address(d.ip))
             except ValueError: warnings.append(f'{d.hostname}: management address is not an IP; supply CSV IP'); continue
-            assign(d,source,data,profiles)
+            if data.get("mode") != "metadata": assign(d,source,data,profiles)
+            warnings.extend(getattr(d,"inventory_warnings",[]))
             if d.ip in devices:
                 old=devices[d.ip]
                 if old.credential_profile!=d.credential_profile: raise ValueError(f'Conflicting credentials for duplicate IP {d.ip}; correct mappings.')
-                warnings.append(f'{d.ip}: duplicate inventory entry; first source retained'); continue
+                
+                for field in ('inventory_id','site_path','building','area','floor','architecture_role','role_source','serial'):
+                    if not getattr(old,field): setattr(old,field,getattr(d,field))
+                warnings.append(f'{d.ip}: duplicate inventory entry; missing metadata enriched'); continue
             devices[d.ip]=d
     if not devices: raise ValueError('No usable devices found.')
-    return list(devices.values()),warnings
+    return list(devices.values()),list(dict.fromkeys(warnings))
 
 @app.get('/')
 def index():
@@ -110,7 +114,7 @@ def device_test():
 def start():
     try:
         data=request.json; p=parse_profiles(data); mode=data['mode']
-        if mode not in ('standard','l2','l3','full'): raise ValueError('Invalid collection mode.')
+        if mode not in ('standard','l2','l3','full','metadata'): raise ValueError('Invalid collection mode.')
         if not data.get('sources'): raise ValueError('Select at least one source.')
         jid=uuid.uuid4().hex
         with LOCK:
@@ -121,7 +125,12 @@ def start():
             try:
                 devices,warnings=discover(data,p); j.update(state='collecting',total=len(devices),warnings=warnings)
                 def progress(done,total): j.update(done=done,total=total)
-                run_collection(devices,p,mode,data.get('strict',True),ROOT/jid,progress); j['state']='complete'
+                if mode=='metadata':
+                    from snapshot import write_snapshot
+                    path=ROOT/jid; path.mkdir(parents=True,exist_ok=False)
+                    write_snapshot(path/'snapshot.zip',devices,{'warnings':warnings},kind='metadata'); j.update(done=len(devices),metadata=True)
+                else: run_collection(devices,p,mode,data.get('strict',True),ROOT/jid,progress)
+                j['state']='complete'
             except Exception as e: j.update(state='failed',error=str(e) if type(e) is ValueError else type(e).__name__)
             finally: p.clear(); data.clear()
         threading.Thread(target=worker,daemon=True).start(); return jsonify(ok=True,id=jid)
