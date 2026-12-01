@@ -10,6 +10,7 @@ from models import Device, Credentials
 from platform_detection import detect_platform, DeviceSkipped
 from gui_collect import run_collection, test_device
 from diagnostics import failure_reason, write_diagnostics
+from snapshot import EXPORT_FILENAMES, write_snapshot
 
 app=Flask(__name__); app.secret_key=secrets.token_hex(32)
 app.config.update(MAX_CONTENT_LENGTH=8*1024*1024,SESSION_COOKIE_HTTPONLY=True,SESSION_COOKIE_SAMESITE='Strict')
@@ -150,12 +151,13 @@ def timeouts(data):
 def start():
     try:
         data=request.json; p=parse_profiles(data); mode=data['mode']
-        if mode not in ('standard','l2','l3','full','metadata','media'): raise ValueError('Invalid collection mode.')
+        if mode not in EXPORT_FILENAMES: raise ValueError('Invalid collection mode.')
         if not data.get('sources'): raise ValueError('Select at least one source.')
         jid=uuid.uuid4().hex
         with LOCK:
             if any(j['state'] in ('inventory','collecting') for j in JOBS.values()): raise ValueError('A collection is already running.')
-            JOBS[jid]={'owner':session['token'],'state':'inventory','done':0,'total':0,'warnings':[]}
+            JOBS[jid]={'owner':session['token'],'state':'inventory','done':0,'total':0,'warnings':[],
+                       'export_filename':EXPORT_FILENAMES[mode]}
         def worker():
             j=JOBS[jid]
             path = ROOT / jid
@@ -167,9 +169,8 @@ def start():
                 devices,warnings=discover(data,p,source_results); j.update(state='collecting',total=len(devices),warnings=warnings)
                 def progress(done,total,successful,partial,failed,skipped): j.update(done=done,total=total,successful=successful,partial=partial,failed=failed,skipped=skipped)
                 if mode=='metadata':
-                    from snapshot import write_snapshot
                     path.mkdir(parents=True,exist_ok=False)
-                    write_snapshot(path/'snapshot.zip',devices,{'warnings':warnings},kind='metadata',profile=mode); j.update(done=len(devices),metadata=True)
+                    write_snapshot(path/EXPORT_FILENAMES[mode],devices,{'warnings':warnings},kind='metadata',profile=mode); j.update(done=len(devices),metadata=True)
                 else: j.update(run_collection(devices,p,mode,data.get('strict',False),path,progress,max(1,min(20,int(data.get('workers',1)))),*timeouts(data),diagnostics=device_results))
                 if mode!='metadata' and not (j.get('successful',0) or j.get('partial',0)):
                     j['warnings'].append('No successful SSH collection. Snapshot is not a usable physical topology.')

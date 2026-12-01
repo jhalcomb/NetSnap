@@ -11,11 +11,10 @@ L2 = {
 L3 = {'cisco_ios':['show vrf','show ip route','show ip arp','show ip ospf neighbor','show ip eigrp neighbors','show ip bgp summary','show standby brief','show vrrp brief'], 'cisco_nexus':['show vrf','show ip route','show ip ospf neighbors','show bgp ipv4 unicast summary'], 'cisco_asa':['show route'], 'paloalto_panos':['show routing route','show routing protocol bgp summary'], 'cisco_iosxr':['show route','show ospf neighbor','show bgp summary']}
 
 def commands_for(info, mode):
-    base=load_profile(info.command_profile, info.role)
-    if mode=='standard': return base
     if mode=='media':
         return {'cisco_ios':['show inventory','show interfaces','show interfaces status','show interfaces transceiver','show interfaces transceiver detail'], 'cisco_nexus':['show inventory','show interface','show interface status','show interface transceiver details'], 'cisco_asa':['show interface','show inventory'], 'cisco_ftd':['show network'], 'paloalto_panos':['show interface all'], 'cisco_iosxr':['show interfaces','show inventory']}.get(info.command_profile, ['show version'])
     if mode not in ('l2','l3','full'): raise ValueError('Invalid collection profile')
+    base=load_profile(info.command_profile, info.role)
     extra=[]
     if mode in ('l2','full'):
         extra+=L2.get(info.command_profile,[])

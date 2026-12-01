@@ -12,7 +12,7 @@ class Diagnostics(unittest.TestCase):
    r=run_collection([d],{'network':Credentials('netuser','privatepassword')},'l2',True,path,lambda *a:progress.append(a))
    self.assertEqual(progress[-1],(1,1,0,0,1,0)); self.assertIn('session initialization',r['failure_details'][0]['error']); self.assertNotIn('privatepassword',str(r))
    with zipfile.ZipFile(path/'reports.zip') as z: self.assertIn('index.html',z.namelist()); self.assertEqual(len(z.namelist()),2)
-   with zipfile.ZipFile(path/'snapshot.zip') as z: self.assertEqual(json.loads(z.read('manifest.json'))['profile'],'l2')
+   with zipfile.ZipFile(path/'NetMapExportL2.zip') as z: self.assertEqual(json.loads(z.read('manifest.json'))['profile'],'l2')
  def test_probe_runs_command(self):
   with patch('gui_collect.connect') as c:
    conn=c.return_value.__enter__.return_value; conn.send_command.return_value='Cisco IOS XE'

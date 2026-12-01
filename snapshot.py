@@ -3,6 +3,14 @@ import json, zipfile
 from datetime import datetime, timezone
 from dataclasses import asdict
 
+EXPORT_FILENAMES = {
+    'l2': 'NetMapExportL2.zip',
+    'l3': 'NetMapExportL3.zip',
+    'full': 'NetMapExportFull.zip',
+    'metadata': 'NetMapMetadata.zip',
+    'media': 'NetMapExportMedia.zip',
+}
+
 def write_snapshot(path, devices, report=None, kind="full", profile=None):
     records=[]
     for i,d in enumerate(devices):

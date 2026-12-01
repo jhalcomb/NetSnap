@@ -368,7 +368,7 @@ def collect_device_outputs(
         )
 
     from snapshot import write_snapshot
-    write_snapshot(output_path / "snapshot.zip", devices, {"successful":successful, "failed":failed, "skipped":skipped})
+    write_snapshot(output_path / "NetMapExport.zip", devices, {"successful":successful, "failed":failed, "skipped":skipped})
     return {
         "successful": successful,
         "failed": failed,
