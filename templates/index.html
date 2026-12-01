@@ -14,7 +14,33 @@ addProfile('Network Infrastructure');$('default').value='Network Infrastructure'
 function source(d){return {kind:d.dataset.kind,url:d.querySelector('.url')?.value,api:d.querySelector('.api')?.value,device:d.querySelector('.device').value,csv:d.querySelector('.csv')?.value}}
 function settings(){return {workers:Number($('workers').value),timeout:Number($('timeout').value),read_timeout:Number($('readtimeout').value),profiles:profiles(),default:$('default').value,overrides:{firewall:$('firewall').value,panos:$('panos').value,wlc:$('wlc').value},dna_interfaces:$('dnaInterfaces').checked,verify:$('verify').checked,strict:$('strict').checked,mode:$('mode').value,sources:[...document.querySelectorAll('.source')].filter(d=>d.querySelector('.enabled').checked).map(source)}}
 async function post(url,data){let r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':token},body:JSON.stringify(data)});return r.json()}
-async function testSource(b){let d=b.closest('.source'),s=d.querySelector('.status');b.disabled=true;s.textContent='Testing inventory…';try{let r=await post('/api/test-source',{...settings(),source:source(d)});s.textContent=r.message}catch(e){s.textContent='Request failed'}finally{b.disabled=false}}
+async function testSource(button){
+    const block = button.closest('.source');
+    const status = block.querySelector('.status');
+    block.querySelector('.inventory-hostnames')?.remove();
+    button.disabled = true;
+    status.textContent = 'Testing inventory…';
+    try {
+        const result = await post('/api/test-source', {...settings(), source: source(block)});
+        status.textContent = result.message;
+        if (result.ok && result.hostnames?.length) {
+            const details = document.createElement('details');
+            details.className = 'inventory-hostnames';
+            const summary = document.createElement('summary');
+            summary.textContent = 'Show hostnames (' + result.hostnames.length + ')';
+            const list = document.createElement('pre');
+            list.style.maxHeight = '16rem';
+            list.style.overflowY = 'auto';
+            list.textContent = result.hostnames.join('\n');
+            details.append(summary, list);
+            status.after(details);
+        }
+    } catch (error) {
+        status.textContent = 'Request failed';
+    } finally {
+        button.disabled = false;
+    }
+}
 async function testSSH(){let s=$('sshresult');s.textContent='Testing…';try{let r=await post('/api/test-device',{...settings(),ip:$('testip').value,platform:$('testplatform').value,os_type:$('testos').value,profile:$('testprofile').value||$('default').value});s.textContent=r.message}catch(e){s.textContent='Request failed'}}
 let monitorGeneration=0;
 function monitorJob(id){

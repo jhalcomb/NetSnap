@@ -129,7 +129,11 @@ def headers(resp):
 @app.post('/api/test-source')
 def source_test():
     try:
-        data=request.json; p=parse_profiles(data); rows=inventory(data['source'],p,data.get('verify',True)); return jsonify(ok=True,message=f'Inventory read successful: {len(rows)} records')
+        data = request.json
+        profiles = parse_profiles(data)
+        rows = inventory(data['source'], profiles, data.get('verify', True))
+        hostnames = sorted((device.hostname or '(unnamed device)' for device in rows), key=str.casefold)
+        return jsonify(ok=True, message=f'Inventory read successful: {len(rows)} records', hostnames=hostnames)
     except Exception as e: return jsonify(ok=False,message=str(e) if isinstance(e, InventoryError) else failure_reason(e, 'inventory')),400
 
 @app.post('/api/test-device')
