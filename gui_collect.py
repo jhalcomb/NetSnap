@@ -8,6 +8,7 @@ from platform_detection import detect_platform, DeviceSkipped
 from topology_profiles import commands_for
 from report_builder.html import create_device_html, create_toc
 from snapshot import write_snapshot
+from diagnostics import device_result, failure_reason
 
 BAD=re.compile(r'%\s*(?:Invalid input|Incomplete command|Ambiguous command|Authorization failed|Unrecognized command)|^\s*(?:Invalid syntax|Unknown command|Permission denied)',re.I|re.M)
 
@@ -15,12 +16,6 @@ def connect(device, creds, strict=True, timeout=30):
     from netmiko import ConnectHandler
     info=detect_platform(device)
     return ConnectHandler(device_type=info.netmiko_type,host=device.ip,username=creds.username,password=creds.password,ssh_strict=strict,system_host_keys=True,fast_cli=False,conn_timeout=timeout,auth_timeout=timeout,banner_timeout=timeout)
-
-def error_detail(exc, creds):
-    message = str(exc)
-    for secret in (creds.password, creds.username):
-        if secret: message = message.replace(secret, '[redacted]')
-    return (type(exc).__name__ + ': ' + message)[:1500]
 
 def test_device(device, creds, strict=True, timeout=30, read_timeout=120):
     return collect_one(device, creds, 'probe', strict, timeout, read_timeout)
@@ -37,32 +32,43 @@ def collect_one(d, creds, mode, strict, timeout=30, read_timeout=120):
                 now=datetime.now(timezone.utc).isoformat()
                 try:
                     out=conn.send_command(cmd,read_timeout=read_timeout)
-                    d.command_results.append(CommandResult(cmd,out,'error' if BAD.search(out) else 'success',now))
+                    rejected = BAD.search(out)
+                    d.command_results.append(CommandResult(cmd,out,'error' if rejected else 'success',now,
+                                                           'Device rejected the command.' if rejected else None))
                 except Exception as e:
-                    d.command_results.append(CommandResult(cmd,'','error',now,error_detail(e,creds)))
+                    d.command_results.append(CommandResult(cmd,'','error',now,failure_reason(e, stage)))
             stage='SSH disconnect'
         d.collection_status=('success' if all(c.status=='success' for c in d.command_results) and d.command_results else 'partial' if any(c.status=='success' for c in d.command_results) else 'failed')
         if d.collection_status=='failed': return 'No successful commands: '+ '; '.join(c.command+': '+(c.error or 'CLI rejected command') for c in d.command_results)[:1500]
     except DeviceSkipped as e: d.collection_status='skipped'; return str(e)
     except Exception as e:
         d.collection_status='partial' if any(c.status=='success' for c in d.command_results) else 'failed'
-        return f'{stage} after {time.monotonic()-started:.1f}s: {error_detail(e,creds)}'
+        return f'{stage} after {time.monotonic()-started:.1f}s: {failure_reason(e, stage)}'
     return d.collection_status
 
-def run_collection(devices, credentials, mode, strict, path, progress, workers=1, timeout=30, read_timeout=120):
+def run_collection(devices, credentials, mode, strict, path, progress, workers=1, timeout=30, read_timeout=120, diagnostics=None):
     path.mkdir(parents=True,exist_ok=False)
     ok=[]; failed=[]; skipped=[]; partial=[]
+    def collect_timed(device):
+        started = time.monotonic()
+        result = collect_one(device, credentials[device.credential_profile], mode, strict, timeout, read_timeout)
+        return result, time.monotonic() - started
+
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        futures={pool.submit(collect_one,d,credentials[d.credential_profile],mode,strict,timeout,read_timeout):d for d in devices}
+        futures={pool.submit(collect_timed,d):d for d in devices}
         for f in as_completed(futures):
-            d=futures[f]; result=f.result()
+            d=futures[f]; result, elapsed=f.result()
             row={'hostname':d.hostname,'ip':d.ip,'platform':d.platform,'driver':d.netmiko_driver,'status':d.collection_status}
+            if d.collection_status in ('failed', 'skipped') or (d.collection_status == 'partial' and result != 'partial'):
+                row['reason'] = result
+            if diagnostics is not None:
+                diagnostics.append(device_result(d, row, elapsed))
             if d.collection_status in ('success','partial'):
                 row['filename']=create_device_html(d,path); ok.append(row)
                 if d.collection_status=='partial': partial.append(row)
             elif d.collection_status=='failed':
                 row['filename']=create_device_html(d,path); failed.append(dict(row,error=result))
-            elif d.collection_status=='skipped': skipped.append(dict(row,reason='Unsupported or excluded platform'))
+            elif d.collection_status=='skipped': skipped.append(row)
             else: failed.append(dict(row,error=result))
             progress(len(ok)+len(failed)+len(skipped),len(devices),len(ok)-len(partial),len(partial),len(failed),len(skipped))
     create_toc(path,ok,failed,skipped,len(devices),len(devices))
