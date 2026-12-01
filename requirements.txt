@@ -4,6 +4,7 @@ paramiko==2.11.0
 # Paramiko 2.11 uses TripleDES from the original algorithms module.
 cryptography<48
 Jinja2
+tzdata
 orionsdk
 pyyaml
 Flask>=3.0,<4

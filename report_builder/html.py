@@ -1,5 +1,7 @@
 from jinja2 import Environment, FileSystemLoader
 from pathlib import Path
+from datetime import datetime
+from zoneinfo import ZoneInfo
 from models import Device
 import hashlib
 import re
@@ -68,7 +70,10 @@ def create_toc(
         successful_devices, key=lambda d: (d["hostname"].lower(), d["ip"] or "")
     )
 
+    generated_at = datetime.now(ZoneInfo("America/Chicago"))
     content = toc_template.render(
+        generated_at_iso=generated_at.isoformat(timespec="seconds"),
+        generated_at_display=generated_at.strftime("%Y-%m-%d %I:%M:%S %p %Z"),
         successful_devices=successful_devices,
         failed_devices=sorted(failed_devices, key=lambda d: d["hostname"].lower()),
         skipped_devices=sorted(skipped_devices, key=lambda d: d["hostname"].lower()),
