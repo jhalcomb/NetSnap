@@ -3,15 +3,8 @@
 from pathlib import Path
 import yaml
 
-from models import Device
-from platform_detection import detect_platform
-
 PROFILE_DIR = Path(__file__).parent / "command_profiles"
 ROLES = {"router", "switch", "firewall", "unknown", "wlc"}
-
-
-def determine_profile(device: Device) -> str:
-    return detect_platform(device).command_profile
 
 
 def load_profile(profile_name: str, role: str = "unknown") -> list[str]:
@@ -42,8 +35,3 @@ def load_profile(profile_name: str, role: str = "unknown") -> list[str]:
         raise ValueError(f"Commands must be nonempty strings in {profile_file.name}")
 
     return list(dict.fromkeys(commands))
-
-
-def get_commands_for_device(device: Device) -> list[str]:
-    platform_info = detect_platform(device)
-    return load_profile(platform_info.command_profile, platform_info.role)

@@ -3,7 +3,8 @@ import unittest
 
 from models import Device
 from platform_detection import DeviceSkipped, detect_platform
-from command_profiles import load_profile, get_commands_for_device
+from command_profiles import load_profile
+from topology_profiles import commands_for
 
 
 def dev(hostname, model, os_type=None, role=None, description=None):
@@ -56,13 +57,13 @@ class PlatformDetectionTests(unittest.TestCase):
 
     def test_unknown_role_still_collects_common_commands(self):
         device = dev("Mystery", "UNKNOWN", "IOS XE")
-        commands = get_commands_for_device(device)
+        commands = commands_for(detect_platform(device), "l2")
         self.assertIn("show ip route", commands)
         self.assertNotIn("show switch", commands)
 
     def test_router_vs_switch_commands(self):
-        router = get_commands_for_device(dev("Router", "ISR4331", "IOS XE"))
-        switch = get_commands_for_device(dev("Switch", "C9300", "IOS XE"))
+        router = commands_for(detect_platform(dev("Router", "ISR4331", "IOS XE")), "l2")
+        switch = commands_for(detect_platform(dev("Switch", "C9300", "IOS XE")), "l2")
         for commands in (router, switch):
             self.assertIn("show ip route", commands)
             self.assertIn("show inventory", commands)

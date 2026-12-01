@@ -10,11 +10,17 @@ from report_builder.html import create_device_html, create_toc
 from snapshot import EXPORT_FILENAMES, write_snapshot
 from diagnostics import device_result, failure_reason
 
-BAD=re.compile(r'%\s*(?:Invalid input|Incomplete command|Ambiguous command|Authorization failed|Unrecognized command)|^\s*(?:Invalid syntax|Unknown command|Permission denied)',re.I|re.M)
-UNSUPPORTED_STACKWISE = re.compile(
+UNSUPPORTED_MESSAGE = 'Command not supported or feature not running on this device.'
+UNSUPPORTED_COMMAND = re.compile(
     r'^\s*%?\s*(?:Invalid input|Invalid syntax|Unrecognized command|Unknown command|'
-    r'StackWise[ -]Virtual (?:is )?not (?:supported|enabled|configured|running))', re.I | re.M
+    r'(?:This )?Command (?:is )?not supported)\b', re.I | re.M
 )
+INACTIVE_STACKWISE = re.compile(
+    r'^\s*%?\s*StackWise[ -]Virtual (?:is )?not (?:supported|enabled|configured|running)\b',
+    re.I | re.M
+)
+PERMISSION_ERROR = re.compile(r'^\s*%?\s*(?:Authorization failed|Permission denied)\b', re.I | re.M)
+SYNTAX_ERROR = re.compile(r'^\s*%?\s*(?:Incomplete command|Ambiguous command)\b', re.I | re.M)
 
 def connect(device, creds, strict=True, timeout=30):
     from netmiko import ConnectHandler
@@ -36,14 +42,17 @@ def collect_one(d, creds, mode, strict, timeout=30, read_timeout=120):
                 now=datetime.now(timezone.utc).isoformat()
                 try:
                     out=conn.send_command(cmd,read_timeout=read_timeout)
-                    if cmd == 'show stackwise-virtual' and UNSUPPORTED_STACKWISE.search(out):
-                        d.command_results.append(CommandResult(
-                            cmd, 'Feature Not Running on this device', 'not_applicable', now
-                        ))
-                        continue
-                    rejected = BAD.search(out)
-                    d.command_results.append(CommandResult(cmd,out,'error' if rejected else 'success',now,
-                                                           'Device rejected the command.' if rejected else None))
+                    if PERMISSION_ERROR.search(out):
+                        result = CommandResult(cmd, out, 'error', now, 'Command authorization failed.')
+                    elif SYNTAX_ERROR.search(out):
+                        result = CommandResult(cmd, UNSUPPORTED_MESSAGE, 'error', now, UNSUPPORTED_MESSAGE)
+                    elif UNSUPPORTED_COMMAND.search(out) or (
+                        cmd == 'show stackwise-virtual' and INACTIVE_STACKWISE.search(out)
+                    ):
+                        result = CommandResult(cmd, UNSUPPORTED_MESSAGE, 'not_applicable', now, UNSUPPORTED_MESSAGE)
+                    else:
+                        result = CommandResult(cmd, out, 'success', now)
+                    d.command_results.append(result)
                 except Exception as e:
                     d.command_results.append(CommandResult(cmd,'','error',now,failure_reason(e, stage)))
             stage='SSH disconnect'

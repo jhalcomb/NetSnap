@@ -7,6 +7,8 @@ NetSnap is a Python-based network data collection and reporting tool that retrie
 - Multiple inventory providers
   - Cisco Catalyst Center
   - SolarWinds Orion
+  - Cisco FMC
+  - CSV / manual inventory
   - Additional providers can be added through the inventory framework
 
 - SSH data collection
@@ -45,10 +47,10 @@ html_templates/
 └── toc.html
 
 SCRIPT_OUTPUTS/
-└── YYYY-MM-DD_HH-MM-SS/
+└── <run-id>/
 
-main.py
-helpers.py
+webapp.py
+gui_collect.py
 models.py
 ```
 
@@ -66,58 +68,12 @@ Install dependencies:
 pip install -r requirements.txt
 ```
 
-## Inventory Providers
-
-### Catalyst Center
-
-Supports collecting inventories directly from Cisco Catalyst Center.
-
-Example:
-
-```text
-Inventory Sources
------------------
-1. Catalyst Center
-2. SolarWinds
-```
-
-When selected:
-
-```text
-Catalyst Center URL [default https://] >
-```
-
-### SolarWinds
-
-Supports collecting inventories from SolarWinds Orion through SWIS.
-
-Example:
-
-```text
-SolarWinds Server >
-```
-
 ## Running NetSnap
 
-```bash
-python main.py
-```
-
-Example:
-
-```text
-SSH Username >
-SSH Password >
-
-Inventory Sources
------------------
-1. Catalyst Center
-2. SolarWinds
-
-Select inventory source >
-```
-
-Inventory credentials can optionally be different from SSH credentials.
+Run `python webapp.py` and open <http://127.0.0.1:5050>.
+Create credential profiles, select the inventory sources, and choose a collection
+mode. Controller inventory uses the API/Controller profile. Device collection
+uses SSH credential profiles.
 
 ## Platform detection
 
@@ -155,7 +111,7 @@ Reports are written to:
 
 ```text
 SCRIPT_OUTPUTS/
-└── YYYY-MM-DD_HH-MM-SS/
+└── <run-id>/
 ```
 
 Each report directory contains:
@@ -210,13 +166,7 @@ Device(
 )
 ```
 
-Register the provider in:
-
-```python
-INVENTORY_PROVIDERS
-```
-
-inside `main.py`.
+Wire the provider into `inventory()` in `webapp.py` and add its controls in `templates/index.html`.
 
 ## Roadmap
 
@@ -267,15 +217,15 @@ After collection, totals are: `successful + failed + skipped = processed`.
 Run offline tests with `python -m unittest discover -s tests -v`.
 
 ## Flask GUI (initial release)
-Use Python 3.10+ in a virtual environment, install `requirements.txt`, run `python webapp.py`, and open http://127.0.0.1:5050. The old `python main.py` CLI remains available. Create named profiles, assign API and default SSH profiles separately, set optional platform overrides, select sources, test each source, then test SSH against a representative device. Tests are optional and do not guarantee command authorization. CSV/manual inventory uses columns `hostname,ip,platform,os_type,role,credential_profile`; only the first three are required. Use an explicit management IP for every row. CSV profile overrides take priority; then OS/role, source default, global default. Duplicate IPs use the first source, with conflicting credential mappings rejected. FMC inventory may report hostnames or NAT addresses rather than reachable management IPs; supply corrected CSV entries. Catalyst Center, SolarWinds and FMC live integrations require validation against your versions. ACI APIC collection is not included yet. GUI TLS and SSH host-key verification default to on; populate known_hosts before testing. The legacy CLI retains its original connection settings. GUI runs one collection at a time with five SSH workers; do not expose this unauthenticated local tool on a shared interface. Credentials are transient in browser fields and process memory, not persisted by the application. Clear fields or close the browser when done. Reports may contain sensitive operational data; restrict access to SCRIPT_OUTPUTS. No automatic credential retries or recursive subnet crawl. L2/L3/full profiles supplement legacy commands; unsupported commands are reported individually. The legacy CLI does not use the new profiles or per-command status handling. The snapshot ZIP uses `manifest.json`, `inventory.json` (device records with raw command results), and `collection_report.json`; version 1. NetMapper reads this format. GUI job links are session-bound and reset on restart; reports remain on disk. Run offline tests with `python -m unittest discover -s tests`. Live SSH/API and Flask browser tests were not performed in the build environment.
+Use Python 3.10+ in a virtual environment, install `requirements.txt`, run `python webapp.py`, and open http://127.0.0.1:5050. Create named profiles, assign API and default SSH profiles separately, set optional platform overrides, select sources, test each source, then test SSH against a representative device. Tests are optional and do not guarantee command authorization. CSV/manual inventory uses columns `hostname,ip,platform,os_type,role,credential_profile`; only the first three are required. Use an explicit management IP for every row. CSV profile overrides take priority; then OS/role, source default, global default. Duplicate IPs use the first source, with conflicting credential mappings rejected. FMC inventory may report hostnames or NAT addresses rather than reachable management IPs; supply corrected CSV entries. Catalyst Center, SolarWinds and FMC live integrations require validation against your versions. ACI APIC collection is not included yet. Enable TLS and SSH host-key verification when certificates and known host keys are available. GUI runs one collection at a time with configurable SSH workers; do not expose this unauthenticated local tool on a shared interface. Credentials are transient in browser fields and process memory, not persisted by the application. Clear fields or close the browser when done. Reports may contain sensitive operational data; restrict access to SCRIPT_OUTPUTS. No automatic credential retries or recursive subnet crawl. L2/L3/full profiles supplement the OS-specific base commands; unsupported commands are reported individually. The snapshot ZIP uses `manifest.json`, `inventory.json` (device records with raw command results), and `collection_report.json`; version 1. NetMapper reads this format. GUI job links are session-bound and reset on restart; reports remain on disk. Run offline tests with `python -m unittest discover -s tests`. Live SSH/API and Flask browser tests were not performed in the build environment.
 
 ## v0.2
 Choose Metadata only to retrieve inventory and site/role metadata without device SSH. Download the ZIP and merge into an existing NetMapper project. API credentials are still required for controller inventory. Catalyst Center uses the legacy Get Site and Get Membership APIs; compatibility depends on controller/SDK version and permissions. Missing assignments are reported in job warnings, not guessed. CSV supports optional building, area, floor and architecture_role columns. Snapshots retain schema version 1 with optional metadata fields and manifest kind. No live controller validation performed.
 
 ## GUI v0.3 — interface/media collection
-Run `python webapp.py` at http://127.0.0.1:5050. Existing requirements and snapshot schema v1 are unchanged. API TLS verification is unchecked in the GUI by default at the operator's request; **enable it on controllers with trusted certificates**. Disabled certificate verification permits credential interception on an untrusted network. SSH host-key verification is separate and remains enabled by default. Omitted verification values sent directly to the backend retain the secure default.
+Run `python webapp.py` at http://127.0.0.1:5050. Existing requirements and snapshot schema v1 are unchanged. API TLS verification is unchecked in the GUI by default at the operator's request; **enable it on controllers with trusted certificates**. Disabled certificate verification permits credential interception on an untrusted network. SSH host-key verification is a separate setting. Omitted verification values sent directly to the backend retain the secure default.
 
-Use **Layer 2 discovery** for a fresh NetMapper topology. **Interface and media only** collects operational interface/inventory commands without a complete neighbor/routing collection; use its snapshot to enrich an existing NetMapper project, not to replace a complete topology. The L2 profile includes additional transceiver output on supported switches. Collection success/failed-command evidence is retained in the ZIP. Optionally check **Collect Catalyst Center interface inventory** to request each DNA-managed device's interfaces via the documented `get_interface_info_by_id(device_id=...)` SDK method. API results retain portName, mediaType, speed, PID and status information as supplied by the controller. API failures are warnings and do not abort SSH collection. No interface speed unit is guessed from a numeric controller field. Actual controller support and completeness depend on API/SDK release and authorization; no live controller was available for testing. The standard legacy CLI is retained; the new profiles are exposed in the Flask GUI.
+Use **Layer 2 discovery** for a fresh NetMapper topology. **Interface and media only** collects operational interface/inventory commands without a complete neighbor/routing collection; use its snapshot to enrich an existing NetMapper project, not to replace a complete topology. The L2 profile includes additional transceiver output on supported switches. Collection success/failed-command evidence is retained in the ZIP. Optionally check **Collect Catalyst Center interface inventory** to request each DNA-managed device's interfaces via the documented `get_interface_info_by_id(device_id=...)` SDK method. API results retain portName, mediaType, speed, PID and status information as supplied by the controller. API failures are warnings and do not abort SSH collection. No interface speed unit is guessed from a numeric controller field. Actual controller support and completeness depend on API/SDK release and authorization; no live controller was available for testing.
 
 ### v0.3.1 diagnostic patch
 The SSH test now runs `show version` through the same collection helper. Defaults: one SSH worker, 30-second connection/auth/banner timeouts, 120-second command timeout. Review processed versus successful/partial/failed/skipped counts and the first 20 failure messages; complete failure details are in collection_report.json. HTML reports are also available as reports.zip. Test one CSV device before increasing concurrency. No live SSH validation was performed for this patch.

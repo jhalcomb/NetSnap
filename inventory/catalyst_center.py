@@ -20,35 +20,6 @@ class CatalystCenterInventory(InventoryBase):
             verify=verify,
         )
 
-    @classmethod
-    def from_user_input(
-        cls,
-        creds,
-    ):
-
-        url = input(
-            "Catalyst Center URL "
-            "[default https://] > "
-        ).strip()
-
-        if not url:
-
-            raise ValueError(
-                "URL cannot be blank."
-            )
-
-        if not url.startswith(
-            ("http://", "https://")
-        ):
-            url = f"https://{url}"
-
-        return cls(
-            url=url,
-            username=creds.username,
-            password=creds.password,
-        )
-
-
     def get_devices(
         self,
         page_size=500,

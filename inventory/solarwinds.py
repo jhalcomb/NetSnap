@@ -22,19 +22,6 @@ class SolarWindsInventory(InventoryBase):
         )
 
 
-    @classmethod
-    def from_user_input(
-        cls,
-        creds):
-
-        hostname = input("SolarWinds Server > ")
-
-        return cls(
-            hostname=hostname,
-            username=creds.username,
-            password=creds.password,
-        )
-
     def get_devices(self, device_types=None):
         if device_types is None:
             device_types = {"router", "switch", "wlc", "asa", "panos"}
