@@ -6,7 +6,7 @@ L2 = {
  'cisco_asa': ['show interface','show failover'],
  'cisco_ftd': ['show interface ip brief','show interface'],
  'paloalto_panos': ['show interface all','show lldp neighbors all','show lacp aggregate-ethernet all','show high-availability state'],
- 'cisco_iosxr': ['show lldp neighbors detail','show interfaces description'],
+ 'cisco_iosxr': ['show lldp neighbors detail','show interfaces description','show bundle brief'],
 }
 L3 = {
     'cisco_ios': ['show vrf', 'show ip route', 'show ip arp', 'show ip ospf neighbor', 'show ip eigrp neighbors', 'show ip bgp summary', 'show standby brief', 'show vrrp brief'],
@@ -30,6 +30,8 @@ def commands_for(info, mode):
         extra+=L2.get(info.command_profile,[])
         if info.command_profile=='cisco_ios' and info.role=='switch':
             extra+=['show interfaces status','show interfaces trunk','show etherchannel summary','show vlan brief','show spanning-tree summary','show spanning-tree root','show switch','show stackwise-virtual','show interfaces transceiver detail','show interfaces transceiver']
+        if info.command_profile == 'cisco_ios' and info.role == 'router':
+            extra.append('show etherchannel summary')
         if info.role=='wlc': extra+=['show redundancy','show etherchannel summary']
     if mode in ('l3','full'): extra+=L3.get(info.command_profile,[])
     return list(dict.fromkeys(base+extra))
