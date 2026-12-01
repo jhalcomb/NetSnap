@@ -4,11 +4,21 @@ L2 = {
  'cisco_ios': ['show cdp neighbors detail','show lldp neighbors detail','show interfaces description','show interfaces'],
  'cisco_nexus': ['show cdp neighbors detail','show lldp neighbors detail','show interface description','show interface transceiver details','show interface trunk','show port-channel summary','show spanning-tree root'],
  'cisco_asa': ['show interface','show failover'],
- 'cisco_ftd': ['show network'],
+ 'cisco_ftd': ['show interface ip brief','show interface'],
  'paloalto_panos': ['show interface all','show lldp neighbors all','show lacp aggregate-ethernet all','show high-availability state'],
  'cisco_iosxr': ['show lldp neighbors detail','show interfaces description'],
 }
-L3 = {'cisco_ios':['show vrf','show ip route','show ip arp','show ip ospf neighbor','show ip eigrp neighbors','show ip bgp summary','show standby brief','show vrrp brief'], 'cisco_nexus':['show vrf','show ip route','show ip ospf neighbors','show bgp ipv4 unicast summary'], 'cisco_asa':['show route'], 'paloalto_panos':['show routing route','show routing protocol bgp summary'], 'cisco_iosxr':['show route','show ospf neighbor','show bgp summary']}
+L3 = {
+    'cisco_ios': ['show vrf', 'show ip route', 'show ip arp', 'show ip ospf neighbor', 'show ip eigrp neighbors', 'show ip bgp summary', 'show standby brief', 'show vrrp brief'],
+    'cisco_nexus': ['show vrf', 'show ip route', 'show ip ospf neighbors', 'show bgp ipv4 unicast summary'],
+    'cisco_asa': ['show route'],
+    'paloalto_panos': ['show routing route', 'show routing protocol bgp summary'],
+    'cisco_iosxr': ['show route', 'show ospf neighbor', 'show bgp summary'],
+    'cisco_ftd': [
+        'show interface ip brief', 'show route', 'show arp',
+        'show bgp summary', 'show eigrp neighbors', 'show ospf neighbor',
+    ],
+}
 
 def commands_for(info, mode):
     if mode=='media':

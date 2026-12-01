@@ -35,7 +35,11 @@ class SolarWindsInventory(InventoryBase):
             password=creds.password,
         )
 
-    def get_devices(self):
+    def get_devices(self, device_types=None):
+        if device_types is None:
+            device_types = {"router", "switch", "wlc", "asa", "panos"}
+        if not device_types:
+            return []
 
         query = """
         SELECT
@@ -71,13 +75,14 @@ class SolarWindsInventory(InventoryBase):
                 continue
 
             vendor = (row.get("Vendor") or "").casefold()
-            if "palo alto" in vendor and platform.os_family == "panos":
+            if "palo alto" in vendor and platform.os_family == "panos" and "panos" in device_types:
                 devices.append(device)
             elif "cisco" in vendor and (
-                platform.os_family == "asa"
+                (platform.os_family == "asa" and "asa" in device_types)
                 or (
                     platform.os_family in {"ios", "iosxe", "iosxr", "nxos"}
                     and platform.role in {"router", "switch", "wlc"}
+                    and platform.role in device_types
                 )
             ):
                 devices.append(device)

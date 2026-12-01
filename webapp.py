@@ -67,7 +67,9 @@ def inventory(source, profiles, verify):
         return CatalystCenterInventory(url,cred.username,cred.password,verify=verify).get_devices(include_interfaces=source.get("dna_interfaces",False))
     if kind=='solarwinds':
         from inventory.solarwinds import SolarWindsInventory
-        return SolarWindsInventory(urlparse(url).hostname,cred.username,cred.password,verify=verify).get_devices()
+        return SolarWindsInventory(urlparse(url).hostname,cred.username,cred.password,verify=verify).get_devices(
+            device_types=source.get('device_types')
+        )
     if kind=='fmc': return fmc_devices(url,cred,verify)
     raise ValueError('Unknown source')
 
