@@ -282,3 +282,18 @@ The SSH test now runs `show version` through the same collection helper. Default
 
 ### v0.3.2 maintenance
 SSH host-key verification is unchecked by default in the GUI; enable it for trusted hosts to prevent credential interception. Status polling retries transient errors with capped backoff, and reloading the workspace reconnects to the latest job in the same session while the server remains running. Reports remain in SCRIPT_OUTPUTS after a server restart. No changes to collection profiles.
+
+## Release notes
+
+- The Layer 2 collection reports unsupported or inactive StackWise Virtual as
+  “Feature Not Running on this device.” These results are marked not applicable
+  and do not count toward partial collection. SSH, authorization, and command
+  timeouts still count as failures.
+- The Catalyst Center inventory option has a yellow recommendation star.
+- Legacy SSH compatibility pins Paramiko to 2.11.0 and Netmiko to 4.6.0,
+  with cryptography below 48 for Paramiko's TripleDES import.
+  Reinstall the requirements in the NetSnap environment before testing legacy
+  devices. After SHA-1-only devices are retired or upgraded, remove the
+  compatibility pins and validate Paramiko 3.x or newer with the remaining
+  inventory. The pin is a compatibility measure. Confirm SSH negotiation
+  failures on affected devices before attributing them to legacy algorithms.

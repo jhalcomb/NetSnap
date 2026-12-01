@@ -1,5 +1,8 @@
 dnacentersdk
-netmiko
+netmiko==4.6.0
+paramiko==2.11.0
+# Paramiko 2.11 uses TripleDES from the original algorithms module.
+cryptography<48
 Jinja2
 orionsdk
 pyyaml

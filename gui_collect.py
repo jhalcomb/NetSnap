@@ -11,6 +11,10 @@ from snapshot import write_snapshot
 from diagnostics import device_result, failure_reason
 
 BAD=re.compile(r'%\s*(?:Invalid input|Incomplete command|Ambiguous command|Authorization failed|Unrecognized command)|^\s*(?:Invalid syntax|Unknown command|Permission denied)',re.I|re.M)
+UNSUPPORTED_STACKWISE = re.compile(
+    r'^\s*%?\s*(?:Invalid input|Invalid syntax|Unrecognized command|Unknown command|'
+    r'StackWise[ -]Virtual (?:is )?not (?:supported|enabled|configured|running))', re.I | re.M
+)
 
 def connect(device, creds, strict=True, timeout=30):
     from netmiko import ConnectHandler
@@ -32,13 +36,21 @@ def collect_one(d, creds, mode, strict, timeout=30, read_timeout=120):
                 now=datetime.now(timezone.utc).isoformat()
                 try:
                     out=conn.send_command(cmd,read_timeout=read_timeout)
+                    if cmd == 'show stackwise-virtual' and UNSUPPORTED_STACKWISE.search(out):
+                        d.command_results.append(CommandResult(
+                            cmd, 'Feature Not Running on this device', 'not_applicable', now
+                        ))
+                        continue
                     rejected = BAD.search(out)
                     d.command_results.append(CommandResult(cmd,out,'error' if rejected else 'success',now,
                                                            'Device rejected the command.' if rejected else None))
                 except Exception as e:
                     d.command_results.append(CommandResult(cmd,'','error',now,failure_reason(e, stage)))
             stage='SSH disconnect'
-        d.collection_status=('success' if all(c.status=='success' for c in d.command_results) and d.command_results else 'partial' if any(c.status=='success' for c in d.command_results) else 'failed')
+        if any(c.status == 'success' for c in d.command_results):
+            d.collection_status = 'partial' if any(c.status == 'error' for c in d.command_results) else 'success'
+        else:
+            d.collection_status = 'failed'
         if d.collection_status=='failed': return 'No successful commands: '+ '; '.join(c.command+': '+(c.error or 'CLI rejected command') for c in d.command_results)[:1500]
     except DeviceSkipped as e: d.collection_status='skipped'; return str(e)
     except Exception as e:
