@@ -5,6 +5,7 @@ from time import monotonic
 from pathlib import Path
 from urllib.parse import urlparse
 from flask import Flask, render_template, request, jsonify, send_from_directory, abort, session
+from werkzeug.exceptions import HTTPException
 from models import Device, Credentials
 from platform_detection import detect_platform, DeviceSkipped
 from gui_collect import run_collection, test_device
@@ -191,7 +192,15 @@ def start():
                     p.clear()
                     data.clear()
                     j['state'] = outcome
-        threading.Thread(target=worker,daemon=True).start(); return jsonify(ok=True,id=jid)
+        try:
+            threading.Thread(target=worker, daemon=True).start()
+        except RuntimeError:
+            with LOCK:
+                JOBS.pop(jid, None)
+            return jsonify(ok=False, message='NetSnap could not launch the collection worker.'), 503
+        return jsonify(ok=True, id=jid)
+    except HTTPException:
+        raise
     except Exception as e: return jsonify(ok=False,message=str(e) if type(e) is ValueError else type(e).__name__),400
 
 def owned(jid):

@@ -13,7 +13,19 @@ for(let [kind,name,api] of [['dna','Catalyst Center / DNA Center',true],['solarw
 addProfile('Network Infrastructure');$('default').value='Network Infrastructure';
 function source(d){return {kind:d.dataset.kind,url:d.querySelector('.url')?.value,api:d.querySelector('.api')?.value,device:d.querySelector('.device').value,csv:d.querySelector('.csv')?.value}}
 function settings(){return {workers:Number($('workers').value),timeout:Number($('timeout').value),read_timeout:Number($('readtimeout').value),profiles:profiles(),default:$('default').value,overrides:{firewall:$('firewall').value,panos:$('panos').value,wlc:$('wlc').value},dna_interfaces:$('dnaInterfaces').checked,verify:$('verify').checked,strict:$('strict').checked,mode:$('mode').value,sources:[...document.querySelectorAll('.source')].filter(d=>d.querySelector('.enabled').checked).map(source)}}
-async function post(url,data){let r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':token},body:JSON.stringify(data)});return r.json()}
+async function post(url,data){
+    const response = await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':token},body:JSON.stringify(data)});
+    if (response.status === 403) return {ok:false, message:'NetSnap session expired or changed. Reload the page and try again.'};
+    if (response.status === 413) return {ok:false, message:'The request exceeds the upload limit. Reduce the CSV size and try again.'};
+    try {
+        return await response.json();
+    } catch (error) {
+        if (response.status >= 400 && response.status < 500) {
+            return {ok:false, message:'NetSnap rejected the request (HTTP ' + response.status + ').'};
+        }
+        throw new Error('Unexpected NetSnap response (HTTP ' + response.status + ')');
+    }
+}
 async function testSource(button){
     const block = button.closest('.source');
     const status = block.querySelector('.status');
@@ -74,14 +86,36 @@ function monitorJob(id){
     }
     poll();
 }
-async function recoverLatest(){
-    try{const r=await fetch('/api/jobs/latest',{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);const j=await r.json();if(j.id)monitorJob(j.id);else $('start').disabled=false;}
+async function recoverLatest(startError){
+    try{const r=await fetch('/api/jobs/latest',{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);const j=await r.json();if(j.id)monitorJob(j.id);else {
+        if(startError) $('result').textContent=startError+' No collection was found for this session.';
+        $('start').disabled=false;
+    }}
     catch(e){$('result').textContent='Unable to check for an existing collection. Refresh the page to reconnect.';$('start').disabled=false;}
 }
 async function startCollection(){
     const b=$('start');b.disabled=true;$('links').replaceChildren();
-    try{const r=await post('/api/collect',settings());if(!r.ok){$('result').textContent=r.message;b.disabled=false;return}monitorJob(r.id)}
-    catch(e){$('result').textContent='Start response failed; checking whether collection started.';await recoverLatest()}
+    let data;
+    try { data = settings(); }
+    catch (error) {
+        $('result').textContent = 'Could not read the collection settings. Reload the page and try again.';
+        b.disabled = false;
+        return;
+    }
+    try {
+        const result = await post('/api/collect', data);
+        if (result?.ok === false) {
+            $('result').textContent = result.message;
+            b.disabled = false;
+            return;
+        }
+        if (!result?.id) throw new Error('NetSnap did not return a collection ID');
+        monitorJob(result.id);
+    } catch (error) {
+        const message = 'Could not confirm collection start. ' + error.message + '.';
+        $('result').textContent = message + ' Checking for an existing collection…';
+        await recoverLatest(message);
+    }
 }
 $('start').disabled=true;recoverLatest();
 </script></body></html>
