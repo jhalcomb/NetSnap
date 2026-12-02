@@ -1,7 +1,7 @@
 from jinja2 import Environment, FileSystemLoader
 from pathlib import Path
-from datetime import datetime
-from zoneinfo import ZoneInfo
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from models import Device
 import hashlib
 import re
@@ -70,7 +70,11 @@ def create_toc(
         successful_devices, key=lambda d: (d["hostname"].lower(), d["ip"] or "")
     )
 
-    generated_at = datetime.now(ZoneInfo("America/Chicago"))
+    try:
+        report_timezone = ZoneInfo("America/Chicago")
+    except ZoneInfoNotFoundError:
+        report_timezone = timezone.utc
+    generated_at = datetime.now(report_timezone)
     content = toc_template.render(
         generated_at_iso=generated_at.isoformat(timespec="seconds"),
         generated_at_display=generated_at.strftime("%Y-%m-%d %I:%M:%S %p %Z"),

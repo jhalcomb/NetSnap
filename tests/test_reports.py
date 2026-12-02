@@ -2,12 +2,21 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
+from zoneinfo import ZoneInfoNotFoundError
 
 from models import Device
 from report_builder.html import create_device_html, create_toc
 
 
 class HtmlReportTests(unittest.TestCase):
+    def test_index_uses_utc_when_timezone_database_is_missing(self):
+        with TemporaryDirectory() as directory, patch(
+            "report_builder.html.ZoneInfo", side_effect=ZoneInfoNotFoundError("America/Chicago")
+        ):
+            report = create_toc(Path(directory), [], [], [], 0, 0)
+            self.assertRegex(report.read_text(), r'<time datetime="[^"]+\+00:00">[^<]+ UTC</time>')
+
     def test_same_hostname_different_ips_have_distinct_reports(self):
         with TemporaryDirectory() as d:
             root = Path(d)
